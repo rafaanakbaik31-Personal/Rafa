@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Web Stok Percetakan</title>
+<style>
+    body {
+        font-family: Arial, sans-serif;
+        margin: 20px;
+        background: #f5f5f5;
+    }
+    h2 {
+        margin-top: 40px;
+    }
+    .card {
+        background: white;
+        padding: 15px;
+        border-radius: 8px;
+        margin-bottom: 20px;
+        box-shadow: 0 0 5px #ccc;
+    }
+    table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 15px;
+    }
+    table th, table td {
+        border: 1px solid #bbb;
+        padding: 8px;
+    }
+    table th {
+        background: #eee;
+    }
+    button {
+        padding: 8px 12px;
+        border: none;
+        background: #007bff;
+        color: white;
+        cursor: pointer;
+        border-radius: 5px;
+    }
+    button:hover {
+        background: #0059c9;
+    }
+    input, select {
+        padding: 7px;
+        width: 100%;
+        margin-bottom: 8px;
+        border-radius: 5px;
+        border: 1px solid #aaa;
+    }
+</style>
+</head>
+<body>
+
+<h1>Web Stock Bahan</h1>
+
+<!-- Input barang -->
+<div class="card">
+    <h2>Tambah Barang</h2>
+
+    <input id="kode" placeholder="Kode Barang (mis: K001)">
+    <input id="nama" placeholder="Nama Barang (mis: Kertas A4)">
+    <input id="qty" type="number" placeholder="Jumlah Awal">
+
+    <button id="btnAdd">Tambah Barang</button>
+</div>
+
+<!-- Stock in/out -->
+<div class="card">
+    <h2>Stock In / Out</h2>
+
+    <select id="selectStock"></select>
+
+    <select id="direction">
+        <option value="in">Stock Masuk</option>
+        <option value="out">Stock Keluar</option>
+    </select>
+
+    <input id="changeQty" type="number" placeholder="Jumlah perubahan">
+
+    <button id="btnChange">Update Stock</button>
+</div>
+
+<!-- Tabel barang -->
+<div class="card">
+    <h2>Daftar Stok Barang</h2>
+    <table>
+        <thead>
+            <tr>
+                <th>Kode</th>
+                <th>Nama</th>
+                <th>Stok</th>
+                <th>Update</th>
+                <th>Aksi</th>
+            </tr>
+        </thead>
+        <tbody id="itemsTable"></tbody>
+    </table>
+</div>
+
+<!-- Log riwayat -->
+<div class="card">
+    <h2>Riwayat Perubahan Stok</h2>
+    <table>
+        <thead>
+            <tr>
+                <th>Waktu</th>
+                <th>Kode</th>
+                <th>Nama</th>
+                <th>Perubahan</th>
+                <th>Jenis</th>
+            </tr>
+        </thead>
+        <tbody id="logsTable"></tbody>
+    </table>
+</div>
+
+<script>
+/* Storage Data */
+let items = JSON.parse(localStorage.getItem("items") || "[]");
+let logs = JSON.parse(localStorage.getItem("logs") || "[]");
+
+const $ = id => document.getElementById(id);
+
+/* Simpan */
+function saveItems() {
+    localStorage.setItem("items", JSON.stringify(items));
+}
+function saveLogs() {
+    localStorage.setItem("logs", JSON.stringify(logs));
+}
+
+/* Render tabel */
+function render() {
+    // Tabel barang
+    $('itemsTable').innerHTML = items.map(i => `
+        <tr>
+            <td>${i.kode}</td>
+            <td>${i.nama}</td>
+            <td>${i.qty}</td>
+            <td>${new Date(i.updatedAt).toLocaleString()}</td>
+            <td>
+                <button onclick="deleteItem('${i.id}')">Hapus</button>
+            </td>
+        </tr>
+    `).join('');
+
+    // Dropdown stok
+    $('selectStock').innerHTML = items.map(i => `
+        <option value="${i.id}">${i.kode} - ${i.nama}</option>
+    `).join('');
+
+    // Tabel log
+    $('logsTable').innerHTML = logs.map(l => `
+        <tr>
+            <td>${new Date(l.time).toLocaleString()}</td>
+            <td>${l.kode}</td>
+            <td>${l.nama}</td>
+            <td>${l.change}</td>
+            <td>${l.type}</td>
+        </tr>
+    `).join('');
+}
+
+/* Tambah barang */
+$('btnAdd').addEventListener('click', () => {
+    const kode = $('kode').value.trim();
+    const nama = $('nama').value.trim();
+    const qty = Number($('qty').value);
+
+    if (!kode || !nama || qty < 0) {
+        alert("Isi data dengan benar!");
+        return;
+    }
+
+    const newItem = {
+        id: crypto.randomUUID(),
+        kode,
+        nama,
+        qty,
+        updatedAt: Date.now()
+    };
+
+    items.push(newItem);
+    saveItems();
+    render();
+
+    $('kode').value = '';
+    $('nama').value = '';
+    $('qty').value = '';
+});
+
+/* Hapus barang */
+function deleteItem(id) {
+    if (!confirm("Hapus barang ini?")) return;
+    items = items.filter(i => i.id !== id);
+    saveItems();
+    render();
+}
+
+/* Stock in/out */
+$('btnChange').addEventListener('click', () => {
+    const id = $('selectStock').value;
+    const delta = Number($('changeQty').value);
+    const dir = $('direction').value;
+
+    if (!id || delta <= 0) {
+        alert('Pilih barang dan masukkan jumlah > 0');
+        return;
+    }
+
+    const it = items.find(x => x.id === id);
+    if (!it) return alert('Barang tidak ditemukan');
+
+    it.qty = Number(it.qty);
+
+    if (dir === 'in') {
+        it.qty += delta;
+        logs.push({
+            time: Date.now(),
+            kode: it.kode,
+            nama: it.nama,
+            change: delta,
+            type: 'in'
+        });
+
+    } else {
+        if (it.qty - delta < 0) {
+            if (!confirm('Stok akan menjadi negatif. Lanjutkan?')) return;
+        }
+        it.qty -= delta;
+        logs.push({
+            time: Date.now(),
+            kode: it.kode,
+            nama: it.nama,
+            change: -delta,
+            type: 'out'
+        });
+    }
+
+    it.updatedAt = Date.now();
+    saveItems();
+    saveLogs();
+    $('changeQty').value = '';
+    render();
+});
+
+/* Render awal */
+render();
+</script>
+
+</body>
+</html>
